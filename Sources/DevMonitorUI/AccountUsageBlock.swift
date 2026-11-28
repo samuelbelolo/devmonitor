@@ -100,7 +100,7 @@ struct AccountUsageBlock: View {
                 draft = account.name ?? ""
                 isRenaming = true
             }
-            Button(UsageStrings.signInAgain) { usage.startSignIn(account.account.provider) }
+            Button(UsageStrings.signInAgain) { usage.signInAgain(account) }
             Divider()
             Button(UsageStrings.remove, role: .destructive) { usage.remove(account) }
         } label: {
@@ -119,7 +119,7 @@ struct AccountUsageBlock: View {
                 Text(reading.problem == .needsSignIn ? UsageStrings.signInEnded : account.signInEndsAt.map(UsageStrings.signInEnds) ?? "")
                     .foregroundStyle(Palette.idle)
                 Spacer(minLength: 6)
-                Button(UsageStrings.signInAgain) { usage.startSignIn(account.account.provider) }.buttonStyle(.pill)
+                Button(UsageStrings.signInAgain) { usage.signInAgain(account) }.buttonStyle(.pill)
             }
             .font(.system(size: 11))
         }

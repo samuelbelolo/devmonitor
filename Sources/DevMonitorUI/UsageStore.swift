@@ -12,8 +12,14 @@ public final class UsageStore: ObservableObject {
     /// Where the sign-in started from the window stands.
     enum SignInStep: Equatable {
         case idle
-        case waiting
-        case confirm(SignIn, replaces: Bool)
+        /// The browser is open; `signingInAgain` is the key of the followed account signed in to again, nil when
+        /// adding one.
+        case waiting(attempt: UUID, signingInAgain: String?)
+        /// A new account to add; `insteadOf` is the key of the account signed in to again, which still waits.
+        case confirm(SignIn, insteadOf: String?)
+        /// An account followed already, whose sign-in was kept; `insteadOf` is the key of the account signed in to
+        /// again, which still waits, nil when the browser came back with it from « + ».
+        case alreadyFollowed(SignIn, insteadOf: String?)
         case failed(String)
     }
 
@@ -23,7 +29,7 @@ public final class UsageStore: ObservableObject {
 
     @Published private(set) var accounts: [TrackedAccount]
     @Published private(set) var readings: [String: AccountReading]
-    @Published private(set) var signInStep: SignInStep = .idle
+    @Published var signInStep: SignInStep = .idle
     /// Whether the accounts are being read again because the ↻ button was pressed.
     @Published private(set) var isRefreshing = false
     /// How many running agent sessions draw on each account, by account key; absent when none.
@@ -38,7 +44,7 @@ public final class UsageStore: ObservableObject {
     let reader: UsageReader?
     private let defaults: UserDefaults?
     private var loop: Task<Void, Never>?
-    private var signInTask: Task<Void, Never>?
+    var signInTask: Task<Void, Never>?
     /// Moves on every 30 s so the menu bar's wait until a Claude account is free counts down between two reads.
     @Published private(set) var clock = Date()
     private var clockTask: Task<Void, Never>?
@@ -101,13 +107,6 @@ public final class UsageStore: ObservableObject {
     /// window offers to follow one.
     public var hasAccounts: Bool { !accounts.isEmpty }
 
-    /// Returns the name already given to the account a sign-in reads; empty for a new account, which is then called
-    /// by its whole email until its owner names it.
-    /// @example store.currentName(for: signIn) // ""
-    func currentName(for signIn: SignIn) -> String {
-        accounts.first { $0.id == signIn.account.key }?.name ?? ""
-    }
-
     /// The accounts, Claude's then Codex's, each provider's with the most room first and those never read last.
     var sortedAccounts: [TrackedAccount] {
         Provider.allCases.flatMap(sortedAccounts(of:))
@@ -155,15 +154,6 @@ public final class UsageStore: ObservableObject {
         accounts.filter { $0.account.provider == .codex }.compactMap { reading(of: $0).usage?.fullest?.percentUsed }.max()
     }
 
-    /// Returns how a provider's accounts sign in.
-    /// @example UsageStore.signInMethod(for: .codex).ports // [1455, 1457]
-    static func signInMethod(for provider: Provider) -> SignInMethod {
-        switch provider {
-        case .claude: ClaudeSignInMethod()
-        case .codex: CodexSignInMethod()
-        }
-    }
-
     /// Returns what is known of an account.
     /// @example store.reading(of: account).usage?.room // 83
     func reading(of account: TrackedAccount) -> AccountReading {
@@ -182,53 +172,15 @@ public final class UsageStore: ObservableObject {
         }
     }
 
-    /// Opens the provider's authorization page and waits for the browser; the account obtained is shown for
-    /// confirmation.
-    /// @example store.startSignIn(.codex)
-    func startSignIn(_ provider: Provider) {
-        guard reader != nil, signInStep != .waiting else { return }
-        signInStep = .waiting
-        // The window closes when the browser comes forward; it opens again with the account to confirm.
-        weak var origin = MenuBarButton.open()
-        signInTask = Task { [weak self] in
-            do {
-                let signIn = try await SignInFlow.run(Self.signInMethod(for: provider), open: { url in DispatchQueue.main.async { NSWorkspace.shared.open(url) } }, transport: URLSessionTransport())
-                guard !Task.isCancelled, let self else { return }
-                self.signInStep = .confirm(signIn, replaces: self.accounts.contains { $0.id == signIn.account.key })
-            } catch {
-                guard !Task.isCancelled else { return }
-                self?.signInStep = .failed(UsageStrings.failure(error, provider: provider))
-            }
-            if let origin { MenuBarButton.reopen(origin) }
-        }
-    }
-
-    /// Drops the sign-in under way, or the message of the last one.
-    /// @example store.cancelSignIn()
-    func cancelSignIn() {
-        signInTask?.cancel()
-        signInTask = nil
-        signInStep = .idle
-    }
-
-    /// Keeps the sign-in shown for confirmation, follows its account under the name given, and reads it. An empty
-    /// name calls the account by its email.
-    /// @example store.confirmSignIn(name: "Miramo")
-    func confirmSignIn(name: String) {
-        guard case .confirm(let signIn, _) = signInStep, let reader else { return }
-        Task {
-            do {
-                try await reader.keep(signIn)
-            } catch {
-                signInStep = .failed(UsageStrings.notKept)
-                return
-            }
-            let given = name.trimmingCharacters(in: .whitespaces)
-            accounts = TrackedAccount.adding(signIn.account, name: given, signInEndsAt: signIn.expiresAt, to: accounts)
-            persist()
-            signInStep = .idle
-            await read(signIn.account.key, withResets: true)
-        }
+    /// Follows the account of a sign-in just kept, under the name given, and keeps the list for the next launch. An
+    /// account followed already keeps its place and takes the new deadline: it is never listed twice.
+    /// No name keeps the one it had; an answer without an email keeps the email known for the account.
+    /// @example store.follow(signIn, name: "Perso")
+    func follow(_ signIn: SignIn, name: String?) {
+        let known = accounts.first { $0.id == signIn.account.key }?.account
+        let account = signIn.account.email.isEmpty ? known ?? signIn.account : signIn.account
+        accounts = TrackedAccount.adding(account, name: name, signInEndsAt: signIn.expiresAt, to: accounts)
+        persist()
     }
 
     /// Gives an account a name of its own; an empty name brings back its email.

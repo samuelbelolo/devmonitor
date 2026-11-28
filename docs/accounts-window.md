@@ -106,6 +106,16 @@ account deletes its sign-in from your keychain.
 A Claude sign-in lasts about four weeks and is not extended by its renewals. **Sign in again**
 shows on the block three days before it ends, and once it has ended.
 
+Signing in again takes the account your browser is signed in to:
+
+- the account you asked for: its new sign-in is kept at once, with nothing to confirm;
+- another account you already follow: its sign-in is renewed, and the window says the account you
+  asked for was not signed in to again. Switch accounts in your browser, then **Try again**;
+- an account you do not follow yet: the window offers to **Add** it, and says the account you
+  asked for still waits.
+
+**+** on an account you already follow adds nothing: the window says its access was renewed.
+
 ## Limits
 
 - The addresses DevMonitor reads are the ones the providers' own agents use. They are not public

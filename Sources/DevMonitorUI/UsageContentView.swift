@@ -47,7 +47,7 @@ public struct UsageContentView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help(UsageStrings.signInToAnAccount)
-            .disabled(usage.signInStep == .waiting)
+            .disabled(usage.isSigningIn)
         }
     }
 }
@@ -160,8 +160,10 @@ struct SignInStepView: View {
                     Button(UsageStrings.cancel) { usage.cancelSignIn() }.buttonStyle(.pill)
                 }
             }
-        case .confirm(let signIn, let replaces):
-            panel { ConfirmSignInView(signIn: signIn, replaces: replaces, name: usage.currentName(for: signIn)) }
+        case .confirm(let signIn, let insteadOf):
+            panel { ConfirmSignInView(signIn: signIn, insteadOf: insteadOf) }
+        case .alreadyFollowed(let signIn, let insteadOf):
+            panel { AlreadyFollowedView(signIn: signIn, insteadOf: insteadOf) }
         case .failed(let message):
             panel {
                 HStack(spacing: 8) {
@@ -177,36 +179,6 @@ struct SignInStepView: View {
     /// @example panel { Text("…") }
     private func panel(@ViewBuilder _ content: () -> some View) -> some View {
         content().padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-    }
-}
-
-/// The account a sign-in obtained, with a name already offered for it, to add or drop.
-struct ConfirmSignInView: View {
-    let signIn: SignIn
-    let replaces: Bool
-    @EnvironmentObject private var usage: UsageStore
-    @State private var name: String
-
-    init(signIn: SignIn, replaces: Bool, name: String) {
-        self.signIn = signIn
-        self.replaces = replaces
-        _name = State(initialValue: name)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(UsageStrings.signedIn(signIn.account.email)).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-            if replaces { Text(UsageStrings.replacesFollowed).font(.system(size: 11)).foregroundStyle(.secondary) }
-            HStack(spacing: 8) {
-                Text(UsageStrings.name).foregroundStyle(.secondary)
-                TextField(signIn.account.email, text: $name).textFieldStyle(.roundedBorder).onSubmit { usage.confirmSignIn(name: name) }
-            }
-            HStack {
-                Spacer()
-                Button(UsageStrings.cancel) { usage.cancelSignIn() }.buttonStyle(.pill)
-                Button(UsageStrings.add) { usage.confirmSignIn(name: name) }.buttonStyle(.prominentPill).keyboardShortcut(.defaultAction)
-            }
-        }
     }
 }
 
