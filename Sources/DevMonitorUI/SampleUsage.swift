@@ -72,7 +72,7 @@ public enum SampleUsage {
         guard confirming else { return UsageStore(sample: accounts, readings: readings, runningSessions: running) }
         let newcomer = AccountID(account: "sample-new", organization: "sample-org", email: "contact@example-studio.com")
         let signIn = SignIn(accessToken: "sample", refreshToken: "sample", accessExpiresAt: now, expiresAt: nil, account: newcomer)
-        return UsageStore(sample: accounts, readings: readings, signInStep: .confirm(signIn, replaces: false))
+        return UsageStore(sample: accounts, readings: readings, signInStep: .confirm(signIn, insteadOf: nil))
     }
 
     /// Returns a sample account whose sign-in ends in this many days.

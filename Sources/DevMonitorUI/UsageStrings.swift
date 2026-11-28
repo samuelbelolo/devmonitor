@@ -28,7 +28,8 @@ enum UsageStrings {
     static let add = french ? "Ajouter" : "Add"
     static let cancel = french ? "Annuler" : "Cancel"
     static let close = french ? "Fermer" : "Close"
-    static let replacesFollowed = french ? "Ce compte est déjà suivi. Ce nouvel accès remplacera l'ancien." : "This account is already followed. This new access will replace the old one."
+    static let retry = french ? "Réessayer" : "Try again"
+    static let alreadyFollowed = french ? "Ce compte est déjà suivi\u{00A0}: son accès a été renouvelé." : "This account is already followed: its access was renewed."
     static let notKept = french ? "Le Trousseau n'a pas enregistré l'accès, donc rien n'a changé. Réessaie." : "The keychain did not save the access, so nothing changed. Try again."
     static let notReadYet = french ? "Pas encore lu." : "Not read yet."
     static let signInAgain = french ? "Reconnecter" : "Sign in again"
@@ -38,6 +39,24 @@ enum UsageStrings {
     static let remove = french ? "Retirer" : "Remove"
     static let week = french ? "Semaine" : "Week"
     static let fiveHours = french ? "5\u{00A0}heures" : "5\u{00A0}hours"
+
+    /// Returns the note shown when the browser came back with an account already followed, but not the one signed in
+    /// to again: its access was renewed, and the one asked for still waits.
+    /// @example UsageStrings.otherFollowed(insteadOf: "Perso") // "Your browser was signed in to this account, already followed: its access was renewed. “Perso” was not signed in to again. …"
+    static func otherFollowed(insteadOf title: String) -> String {
+        french
+            ? "Ton navigateur était connecté à ce compte, déjà suivi\u{00A0}: son accès a été renouvelé. «\u{00A0}\(title)\u{00A0}» n'a pas été reconnecté. Change de compte dans le navigateur, puis réessaie."
+            : "Your browser was signed in to this account, already followed: its access was renewed. “\(title)” was not signed in to again. Switch accounts in the browser, then try again."
+    }
+
+    /// Returns the note shown when the browser came back with an account not followed yet, while another one was
+    /// being signed in to again.
+    /// @example UsageStrings.newInstead(of: "Perso") // "This is not “Perso”, which still has to be signed in to again. …"
+    static func newInstead(of title: String) -> String {
+        french
+            ? "Ce n'est pas «\u{00A0}\(title)\u{00A0}», qui reste à reconnecter. Tu peux ajouter ce compte-ci."
+            : "This is not “\(title)”, which still has to be signed in to again. You can add this one."
+    }
 
     /// Returns the line that names the account a sign-in reads.
     /// @example UsageStrings.signedIn("dev@example.com") // "Allowed: dev@example.com"

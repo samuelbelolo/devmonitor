@@ -52,6 +52,9 @@ What DevMonitor keeps:
   `local.devmonitor.claude` and `local.devmonitor.codex`. They are written and read through
   `/usr/bin/security`, the way Claude Code keeps its own: any program you run can read them the
   same way.
+- a line in the macOS system log each time a provider asks to wait before the next read: which
+  address refused, the delay asked and the provider's rate-limit headers. The account appears only
+  as a hash. Read it with `log show --predicate 'subsystem == "local.devmonitor"'`.
 
 ### Version checks
 
