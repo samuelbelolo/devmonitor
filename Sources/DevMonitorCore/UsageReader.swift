@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// What a read of an account gave.
 public enum UsageReadOutcome: Sendable, Equatable {
@@ -20,6 +21,9 @@ public enum UsageReadOutcome: Sendable, Equatable {
 public actor UsageReader {
     /// How long a refusal without a delay holds the next read of an account back.
     private static let defaultWait: TimeInterval = 600
+    /// The longest delay kept from a refusal: a day, whatever the provider asked.
+    private static let longestWait: TimeInterval = 86_400
+    private static let log = Logger(subsystem: "local.devmonitor", category: "usage")
 
     private let vault: SignInVault
     private let transport: HTTPTransport
@@ -84,14 +88,14 @@ public actor UsageReader {
         return task
     }
 
-    /// Keeps a new sign-in, in place of the one held for the same account.
+    /// Keeps a new sign-in, in place of the one held for the same account. A delay the provider asked for that account
+    /// still holds: a new sign-in is not a reason to ask again sooner.
     /// @example try await reader.keep(signIn)
     public func keep(_ signIn: SignIn) throws {
         try vault.save(signIn)
         let key = signIn.account.key
         current[key] = signIn
         unsaved.remove(key)
-        throttledUntil[key] = nil
     }
 
     /// Forgets an account's sign-in, here and in the vault.
@@ -134,7 +138,7 @@ public actor UsageReader {
             case 401, 403:
                 return .needsSignIn
             case 429:
-                return throttle(key, answer)
+                return throttle(key, answer, on: .usage)
             default:
                 return .unreachable
             }
@@ -190,7 +194,7 @@ public actor UsageReader {
         case 400, 401, 403:
             return .stopped(.needsSignIn)
         case 429:
-            return .stopped(throttle(key, answer))
+            return .stopped(throttle(key, answer, on: .token))
         default:
             return .stopped(.unreachable)
         }
@@ -209,10 +213,22 @@ public actor UsageReader {
         }
     }
 
-    /// Holds an account's reads back for the delay the provider gave, ten minutes when it gave none.
-    /// @example throttle(id.key, answer) // .throttled(until: in two minutes)
-    private func throttle(_ key: String, _ answer: HTTPAnswer) -> UsageReadOutcome {
-        let wait = answer.headers["retry-after"].flatMap(TimeInterval.init) ?? Self.defaultWait
+    /// The address a refusal came from, as the log names it.
+    private enum ThrottledCall: String {
+        case usage
+        case token
+    }
+
+    /// Holds an account's reads back for the delay the provider gave, ten minutes when it gave none and a day at most,
+    /// and logs the refusal on this Mac (`log show --predicate 'subsystem == "local.devmonitor"'`): the call, the delay
+    /// and the provider's rate-limit headers, the account only as a hash.
+    /// @example throttle(id.key, answer, on: .usage) // .throttled(until: in two minutes)
+    private func throttle(_ key: String, _ answer: HTTPAnswer, on call: ThrottledCall) -> UsageReadOutcome {
+        let asked = answer.headers["retry-after"].flatMap(TimeInterval.init).flatMap { $0.isFinite ? $0 : nil } ?? Self.defaultWait
+        let wait = min(max(asked, 0), Self.longestWait)
+        let limits = answer.headers.filter { $0.key.contains("ratelimit") || $0.key == "retry-after" }
+            .sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        Self.log.notice("429 on \(call.rawValue, privacy: .public) for \(key, privacy: .private(mask: .hash)): wait \(Int(wait), privacy: .public)s; \(limits, privacy: .public)")
         let until = now().addingTimeInterval(wait)
         throttledUntil[key] = until
         return .throttled(until: until)

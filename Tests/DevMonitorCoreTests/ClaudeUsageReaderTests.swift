@@ -92,6 +92,26 @@ final class ClaudeUsageReaderTests: XCTestCase {
         XCTAssertEqual(reads, 2)
     }
 
+    func testAnOutOfRangeDelayIsHeldToADay() async {
+        for asked in ["1e300", "inf", "-50"] {
+            let provider = FakeProvider(usage: [.answer(429, Data(), ["retry-after": asked])])
+            let outcome = await reader(MemoryVault([UsageFakes.signIn("a1", "r1")]), provider).read(key)
+            let expected: TimeInterval = asked == "-50" ? 0 : asked == "inf" ? 600 : 86_400
+            XCTAssertEqual(outcome, .throttled(until: UsageFakes.start.addingTimeInterval(expected)), asked)
+        }
+    }
+
+    func testANewSignInStillWaitsForTheDelayAsked() async throws {
+        let provider = FakeProvider(usage: [.answer(429, Data(), ["retry-after": "120"]), ok])
+        let reader = reader(MemoryVault([UsageFakes.signIn("a1", "r1")]), provider)
+        _ = await reader.read(key)
+        try await reader.keep(UsageFakes.signIn("b1", "s1"))
+        let outcome = await reader.read(key)
+        XCTAssertEqual(outcome, .throttled(until: UsageFakes.start.addingTimeInterval(120)))
+        let reads = await provider.sent("usage").count
+        XCTAssertEqual(reads, 1)
+    }
+
     func testAThrottledReadWithoutADelayWaitsTenMinutes() async {
         let provider = FakeProvider(usage: [.answer(429, Data())])
         let outcome = await reader(MemoryVault([UsageFakes.signIn("a1", "r1")]), provider).read(key)
